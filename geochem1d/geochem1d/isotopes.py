@@ -92,7 +92,9 @@ class IsotopeTracer:
         return (result[f"{self.tracer}_molkgw"] / result[f"{self.element}_molkgw"] - 1.0) * 1000.0
 
     def delta_solid(self, result: pd.DataFrame) -> pd.Series:
-        """Delta of the mineral (per mil) from model output."""
+        """Delta of the mineral (per mil) from `run_column` or `run_diagenesis` output."""
+        if f"{self.solid}_molkg" in result.columns:
+            return (result[f"{self.solid_tracer}_molkg"] / result[f"{self.solid}_molkg"] - 1.0) * 1000.0
         return (result[f"k_{self.solid_tracer}"] / result[f"k_{self.solid}"] - 1.0) * 1000.0
 
     @property
@@ -104,26 +106,16 @@ class IsotopeTracer:
         return f"    -kinetic_reactants {self.solid} {self.solid_tracer}"
 
     # -- PHREEQC text ---------------------------------------------------
-    def blocks(self, cells: str, *, m0: float, delta_solid: float,
-               k: float = 0.0, recrystallization: float = 0.0,
-               kinetics_options: str = "") -> str:
-        """PHREEQC definitions, rate laws and KINETICS for the given cells.
-
-        m0 : initial mineral amount (mol per kg water).
-        delta_solid : initial delta of the mineral (per mil).
-        k : rate constant of net dissolution or precipitation (mol/kgw/s).
-        recrystallization : fraction of the mineral exchanged per second.
-        kinetics_options : extra KINETICS lines, for example
-            "-steps 1e8 in 20 steps" for a batch (no transport) run.
-        """
-        t, el = self.tracer, self.element
-        m0_safe = max(m0, 1e-30)
-        common = f"""10 omega = SR("{self.mineral}")
+    def _common(self) -> str:
+        return f"""10 omega = SR("{self.mineral}")
 20 ms = KIN("{self.solid}")
 30 net = PARM(1) * (1 - omega)
 40 IF (net > 0) THEN net = net * ms / PARM(3)
 50 IF (ms <= 0 AND net > 0) THEN net = 0
 60 rx = PARM(2) * ms"""
+
+    def _definitions(self, common: str) -> str:
+        t, el = self.tracer, self.element
         return f"""
 SOLUTION_MASTER_SPECIES
     {t} {t} 0 {self.gfw:g} {self.gfw:g}
@@ -149,6 +141,56 @@ RATES
 130 IF (net > 0) THEN diss = diss + net ELSE ppt = ppt - net
 140 SAVE (diss * rs - ppt * PARM(4) * rf) * TIME
 -end
+"""
+
+    def definitions(self) -> str:
+        """Tracer species and rate laws only (no KINETICS block). Pass this as
+        `extra_blocks` to `run_diagenesis` and the output of `reactants` as
+        its `kinetics`."""
+        return self._definitions(self._common())
+
+    def reactants(self, *, deposited: float, delta_solid: float, k: float = 0.0,
+                  recrystallization: float = 0.0, m_ref: float = 1.0,
+                  initial=None, initial_delta=None, options: str = "") -> dict:
+        """Kinetic reactant specifications for `run_diagenesis`.
+
+        deposited : mineral arriving at the interface (mol per kg dry solid).
+        delta_solid : delta of the deposited mineral (per mil).
+        k : net rate constant (mol/kgw/s). recrystallization : 1/s.
+        m_ref : mineral amount (mol per kg pore water) at which net dissolution
+            runs at the full rate k (1 - Omega). Below it the rate scales down.
+        initial, initial_delta : mineral in the column at time 0 (default: as
+            deposited).
+        """
+        import numpy as _np
+        ini = deposited if initial is None else _np.asarray(initial, float)
+        d_ini = delta_solid if initial_delta is None else _np.asarray(initial_delta, float)
+        return {
+            self.solid: {"formula": f"{self.formula} 1", "deposited": deposited, "initial": ini,
+                         "parms": [k, recrystallization, m_ref]},
+            self.solid_tracer: {"formula": f"{self.tracer} 1",
+                                "deposited": deposited * (1 + delta_solid / 1000),
+                                "initial": ini * (1 + d_ini / 1000),
+                                "parms": [k, recrystallization, m_ref, self.alpha],
+                                "options": ("-tol 1e-10\n    " + options).strip()},
+        }
+
+    def blocks(self, cells: str, *, m0: float, delta_solid: float,
+               k: float = 0.0, recrystallization: float = 0.0,
+               kinetics_options: str = "") -> str:
+        """PHREEQC definitions, rate laws and KINETICS for the given cells.
+
+        m0 : initial mineral amount (mol per kg water).
+        delta_solid : initial delta of the mineral (per mil).
+        k : rate constant of net dissolution or precipitation (mol/kgw/s).
+        recrystallization : fraction of the mineral exchanged per second.
+        kinetics_options : extra KINETICS lines, for example
+            "-steps 1e8 in 20 steps" for a batch (no transport) run.
+        """
+        m0_safe = max(m0, 1e-30)
+        common = self._common()
+        t = self.tracer
+        return self._definitions(common) + f"""
 KINETICS {cells}
 {self.solid}
     -formula {self.formula} 1

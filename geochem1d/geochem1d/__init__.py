@@ -12,9 +12,11 @@ from .transport import run_column
 from .plotting import plot_profiles, plot_column
 from .compare import compare_saturation
 from .isotopes import IsotopeTracer
+from .diagenesis import make_grid, porosity_exponential, run_diagenesis
 
 __version__ = "0.1.0"
 __all__ = [
     "PhreeqcRunner", "database_path", "speciate_profile", "solution_block",
     "run_column", "plot_profiles", "plot_column", "compare_saturation", "IsotopeTracer",
+    "run_diagenesis", "make_grid", "porosity_exponential",
 ]

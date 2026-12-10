@@ -13,6 +13,7 @@ of that software and the results come from different databases.
 | Independent speciation check | Reaktoro 2.13 (SUPCRTBL) | reaktoro (conda) | tested |
 | Eh-pH and activity diagrams | CHNOSZ (OBIGT database) | pychnosz | tested |
 | Isotope ratios (tracer with fractionation) | PHREEQC kinetics | phreeqpy | tested |
+| Diagenesis with burial and compaction | Python transport + PHREEQC reactions | phreeqpy | tested |
 
 ## Install on your computer
 
@@ -74,9 +75,36 @@ Kinetics, ion exchange and surface complexation go in as PHREEQC text through
 | `03_soil_column.py` | Soil column: infiltration of CO2-charged water, calcite dissolution front |
 | `04_eh_ph_diagram.py` | Fe-S-H2O Eh-pH diagram with the model profile of example 2 on top |
 | `05_calcium_isotopes.py` | Pore water d44Ca in a column with recrystallizing calcite |
+| `06_diagenesis_burial_compaction.py` | Compacting column: burial, organic matter decay, sulfate reduction, calcite, d44Ca |
 
-Examples 2, 3 and 5 are model runs with placeholder parameters. They are not
+Examples 2, 3, 5 and 6 are model runs with placeholder parameters. They are not
 fitted to data and the output is not evidence for anything.
+
+## Diagenesis with burial and compaction
+
+`run_diagenesis` is a purpose-built early diagenesis model (Berner, 1980;
+Boudreau, 1997). Python moves solutes and solids on a compacting grid.
+PHREEQC reacts every cell at each time step.
+
+- Porosity is a fixed function of depth (steady-state compaction). Solids are
+  buried at w(z) = Fs / (1 - phi) and pore water moves at q / phi, so both
+  slow down with depth as the sediment compacts.
+- Diffusion uses D0 / (1 - ln phi^2) (Boudreau, 1996).
+- Solids (kinetic reactants and equilibrium phases) are given in mol per kg
+  dry solid, arrive at the interface at a set composition, and are buried.
+- Optional: bioturbation of solids, irrigation of solutes, imposed upward or
+  downward pore water flow, a fixed composition at the base, a cell grid
+  that is fine near the interface.
+- Isotope tracers work through `iso.definitions()` and `iso.reactants(...)`.
+
+    res = g.run_diagenesis(
+        porewater, bottom_water, thickness_m=g.make_grid(5.0, 30, 1.06),
+        total_time_yr=12000, n_steps=120, sedimentation_rate_m_yr=5e-4,
+        porosity=g.porosity_exponential(0.80, 0.60, 1.0), d0_m2_s=5e-10,
+        kinetics={"Organic_C": {"formula": "CH2O 1", "parms": [k], "deposited": 0.2}},
+        extra_blocks=rates, totals=["S(6)", "C(4)", "Ca"])
+
+The equations, method and limits are at the top of `geochem1d/diagenesis.py`.
 
 ## Isotopes
 
@@ -110,6 +138,12 @@ approach follows Fantle and DePaolo (2007).
   0.01 (same data, independent solver). With SUPCRTBL and the Pitzer model
   calcite and aragonite agree with PHREEQC to within 0.1.
 - Unit conversion is self-consistent (mmol/kgw against mol/kgw).
+- Diagenesis model, three steady-state checks. (1) A conservative solute
+  between two fixed concentrations matches the advection-diffusion solution.
+  (2) With compaction and no reaction, a deposited solid has the same content
+  per kg solid at all depths and (1 - phi) w is constant. (3) Organic matter
+  decay with sulfate reduction matches Berner's analytical solution: sulfate
+  to within 1% of the total drawdown, organic carbon to within 3%.
 - Isotopes: closed-system precipitation follows the Rayleigh equation for the
   fluid and the accumulated solid (to 0.002 per mil). Recrystallization at
   chemical equilibrium reaches R(solid) = alpha R(fluid) and conserves the
@@ -128,10 +162,13 @@ approach follows Fantle and DePaolo (2007).
   moves calcite SI from 0.68 (manual) to 0.75 (installed database), and log
   pCO2 from -3.48 to -3.39. I do not know which set is better. This affects
   every carbonate saturation index in Na-rich water.
-- PHREEQC TRANSPORT has no burial, compaction, bioturbation, bioirrigation or
-  unsaturated flow. Velocity is uniform. Porosity varies by cell only in
-  multicomponent mode. A deep sediment column with compaction needs a
-  purpose-built diagenetic model.
+- `run_column` (PHREEQC TRANSPORT) has no burial, compaction, bioturbation or
+  irrigation. Use `run_diagenesis` for those. Neither handles unsaturated flow.
+- `run_diagenesis` uses one diffusion coefficient for all solutes, keeps
+  porosity fixed in time, and is first order in space. The organic carbon
+  check above shows the size of the grid error (3% with 2.5 cm cells). It is
+  slow with kinetics: about 25 ms per cell per step. Bioturbation and
+  irrigation have only a smoke test, not an analytical check.
 - PHREEQC assumes redox equilibrium among dissolved species in transport runs.
   Organic matter decay therefore reduces sulfate as soon as oxygen is gone.
 - Transport is explicit in time. Run time grows with D t / dx^2. Multicomponent
