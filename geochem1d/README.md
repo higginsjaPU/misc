@@ -10,7 +10,7 @@ of that software and the results come from different databases.
 | Speciation, saturation indices | PHREEQC 3.7.3 | phreeqpy | tested |
 | 1D reactive transport | PHREEQC TRANSPORT | phreeqpy | tested |
 | Independent speciation check | EQ3/6 (WORM database) | AqEquil | tested |
-| Independent speciation check | Reaktoro 2 (SUPCRTBL) | reaktoro (conda) | written, **not run** |
+| Independent speciation check | Reaktoro 2.13 (SUPCRTBL) | reaktoro (conda) | tested |
 | Eh-pH and activity diagrams | CHNOSZ (OBIGT database) | pychnosz | tested |
 | Isotope ratios (tracer with fractionation) | PHREEQC kinetics | phreeqpy | tested |
 
@@ -41,7 +41,7 @@ Fill `examples/profile_template.csv` (one row per sample) and run:
 This writes `my_profile_speciated.csv` (pH, ionic strength, charge error,
 totals, saturation indices, log pCO2), a depth plot, and a table that compares
 saturation indices between PHREEQC (phreeqc.dat), PHREEQC (pitzer.dat) and
-EQ3/6. From Python:
+EQ3/6. Add `reaktoro` to `backends` in `compare_saturation` to include it. From Python:
 
     import pandas as pd, geochem1d as g
     prof = pd.read_csv("my_profile.csv", comment="#")
@@ -106,6 +106,9 @@ approach follows Fantle and DePaolo (2007).
 - An advective front arrives at the depth set by the pore water velocity.
 - For seawater, calcite, aragonite and gypsum saturation indices agree
   between PHREEQC (two databases) and EQ3/6 to within 0.2 log units.
+- Reaktoro with phreeqc.dat reproduces the PHREEQC saturation indices to
+  0.01 (same data, independent solver). With SUPCRTBL and the Pitzer model
+  calcite and aragonite agree with PHREEQC to within 0.1.
 - Unit conversion is self-consistent (mmol/kgw against mol/kgw).
 - Isotopes: closed-system precipitation follows the Rayleigh equation for the
   fluid and the accumulated solid (to 0.002 per mil). Recrystallization at
@@ -114,13 +117,11 @@ approach follows Fantle and DePaolo (2007).
 
 ## Known limits
 
-- **Dolomite differs by about 1 log unit between databases** (SI 2.39 with
-  phreeqc.dat and 3.49 with EQ3/6 WORM for the same seawater). The databases
+- **Dolomite differs by about 1 log unit between databases.** For the same
+  seawater SI is 2.39 (phreeqc.dat), 2.52 (pitzer.dat), 2.75 (SUPCRTBL in
+  Reaktoro), 3.29 (SUPCRT16 in Reaktoro) and 3.49 (EQ3/6 WORM). The databases
   hold different dolomite solubilities. Any statement about dolomite
   saturation depends on that choice. The comparison table makes this visible.
-- The Reaktoro backend has not been run. Reaktoro could not be installed in
-  the environment where this was written. `tests/test_backends.py` holds a
-  test that runs once Reaktoro is installed. Expect to fix small API errors.
 - **The installed phreeqc.dat differs from the 2013 manual in the sodium
   carbonate complexes.** It holds log K = -0.25 (NaHCO3) and 1.27 (NaCO3-).
   The printed output of example 1 implies 0.40 and 0.65. For seawater this

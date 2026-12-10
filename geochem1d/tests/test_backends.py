@@ -25,12 +25,25 @@ def test_eq36_agrees_with_phreeqc_for_calcite():
 
 
 @pytest.mark.skipif(not reaktoro_backend.available(), reason="Reaktoro not installed (conda only)")
-def test_reaktoro_agrees_with_phreeqc_for_calcite():
+def test_reaktoro_solver_matches_phreeqc_on_the_same_database():
+    """Same thermodynamic data (phreeqc.dat), two independent solvers."""
+    base = g.speciate_profile(pd.DataFrame([SEAWATER]), **KW)
+    rk = reaktoro_backend.speciate_profile_reaktoro(base, database="phreeqc.dat",
+                                                    activity_model="phreeqc")
+    assert rk["converged"].all()
+    for m in ("Calcite", "Aragonite", "Dolomite", "Gypsum"):
+        assert abs(rk[f"SI_{m}"].iloc[0] - base[f"SI_{m}"].iloc[0]) < 0.01
+
+
+@pytest.mark.skipif(not reaktoro_backend.available(), reason="Reaktoro not installed (conda only)")
+def test_reaktoro_supcrtbl_agrees_with_phreeqc_for_calcite():
+    """Independent database (SUPCRTBL) and activity model (Pitzer)."""
     base = g.speciate_profile(pd.DataFrame([SEAWATER]), **KW)
     rk = reaktoro_backend.speciate_profile_reaktoro(base)
     assert rk["converged"].all()
-    assert abs(rk["SI_Calcite"].iloc[0] - base["SI_Calcite"].iloc[0]) < 0.3
-    assert abs(rk["SI_Gypsum"].iloc[0] - base["SI_Gypsum"].iloc[0]) < 0.3
+    assert abs(rk["SI_Calcite"].iloc[0] - base["SI_Calcite"].iloc[0]) < 0.1
+    assert abs(rk["SI_Aragonite"].iloc[0] - base["SI_Aragonite"].iloc[0]) < 0.1
+    assert pd.isna(rk["SI_Gypsum"].iloc[0])  # gypsum is not in SUPCRTBL
 
 
 def test_diagram_runs():

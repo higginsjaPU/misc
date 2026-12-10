@@ -1,14 +1,13 @@
 """Reaktoro backend (Leal et al., 2017). Optional. Reaktoro installs with conda only.
 
-STATUS: written against the Reaktoro 2 API but NOT run by the author of this
-package (Reaktoro could not be installed in the build environment). Run
-`pytest tests/test_reaktoro.py` after installing to check it.
+Tested with Reaktoro 2.13.0 (see tests/test_backends.py).
 
 The default uses the SUPCRTBL database with the Pitzer activity model, so it
 is independent of both the PHREEQC databases and the EQ3/6 WORM database.
 Redox-sensitive totals in reduced form (sulfide, methane, ammonium, Fe(2),
 Mn(2)) are left out, because Reaktoro would bring them to redox equilibrium
-with sulfate and bicarbonate.
+with sulfate and bicarbonate. A mineral that the chosen database does not
+hold returns NaN (SUPCRTBL has anhydrite but no gypsum).
 """
 from __future__ import annotations
 
