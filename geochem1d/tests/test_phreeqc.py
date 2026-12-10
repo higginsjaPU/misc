@@ -19,13 +19,8 @@ def seawater():
 
 
 def test_seawater_regression(seawater):
-    """Regression test on the seawater analysis used in PHREEQC example 1.
-
-    The reference values were computed with this package (IPhreeqc 3.7.3,
-    phreeqc.dat from phreeqpython 1.6.2). They guard against changes in the
-    code or the database. They were NOT checked against the printed output in
-    the PHREEQC manual (the USGS site was not reachable when this was written).
-    """
+    """Guards against changes in the code or the installed database
+    (IPhreeqc 3.7.3, phreeqc.dat from phreeqpython 1.6.2)."""
     r = seawater.iloc[0]
     assert r["ionic_strength"] == pytest.approx(0.6747, abs=1e-3)
     assert r["C(4)_molkgw"] == pytest.approx(2.182e-3, rel=2e-3)
@@ -33,6 +28,65 @@ def test_seawater_regression(seawater):
     assert r["SI_Aragonite"] == pytest.approx(0.610, abs=0.01)
     assert r["SI_Dolomite"] == pytest.approx(2.394, abs=0.01)
     assert r["SI_Gypsum"] == pytest.approx(-0.639, abs=0.01)
+
+
+EXAMPLE_1 = """
+SOLUTION_SPECIES
+Na+ + HCO3- = NaHCO3
+    -log_k 0.40
+Na+ + CO3-2 = NaCO3-
+    -log_k 0.65
+SOLUTION 1
+    units ppm
+    pH 8.22
+    pe 8.451
+    density 1.023
+    temp 25.0
+    Ca 412.3
+    Mg 1291.8
+    Na 10768.0
+    K 399.1
+    Fe 0.002
+    Mn 0.0002 pe
+    Si 4.28
+    Cl 19353.0
+    Alkalinity 141.682 as HCO3
+    S(6) 2712.0
+    N(5) 0.29 gfw 62.0
+    N(-3) 0.03 as NH4
+SELECTED_OUTPUT
+    -reset false
+    -ionic_strength true
+    -percent_error true
+    -totals C(4)
+    -si Calcite Aragonite Dolomite Gypsum Anhydrite CO2(g)
+    -activities Ca+2 Mg+2
+END
+"""
+
+
+def test_published_example_1():
+    """PHREEQC example 1, seawater (Parkhurst and Appelo, 2013, Tables 9-11).
+
+    Printed output (Table 11): ionic strength 0.6745, total CO2 2.257e-3
+    mol/kg, percent error 0.07, log a(Ca+2) -2.618, log a(Mg+2) -1.862,
+    SI calcite 0.68, aragonite 0.53, dolomite 2.24, gypsum -0.64,
+    anhydrite -0.92, CO2(g) -3.48.
+
+    The installed phreeqc.dat holds log K = -0.25 (NaHCO3) and 1.27 (NaCO3-).
+    The printed species table implies 0.40 and 0.65 (computed here from the
+    printed activities). With those two values this installation reproduces
+    the printed output. Uranium is left out (trace, not in phreeqc.dat).
+    """
+    r = g.PhreeqcRunner().run(EXAMPLE_1).iloc[0]
+    assert r["mu"] == pytest.approx(0.6745, abs=5e-4)
+    assert r["pct_err"] == pytest.approx(0.07, abs=0.01)
+    assert r["C(4)(mol/kgw)"] == pytest.approx(2.257e-3, rel=2e-3)
+    assert r["la_Ca+2"] == pytest.approx(-2.618, abs=2e-3)
+    assert r["la_Mg+2"] == pytest.approx(-1.862, abs=2e-3)
+    for name, si in (("Calcite", 0.68), ("Aragonite", 0.53), ("Dolomite", 2.24),
+                     ("Gypsum", -0.64), ("Anhydrite", -0.92), ("CO2(g)", -3.48)):
+        assert r[f"si_{name}"] == pytest.approx(si, abs=0.015)
 
 
 def test_units_are_consistent():

@@ -120,7 +120,7 @@ def run_column(
         "flux". For diffusion-only runs PHREEQC treats "flux" as closed.
     equilibrium_phases : {mineral: (target SI, initial moles per kg water)},
         applied to all cells. Moles of 0 lets a phase precipitate only.
-    extra_blocks : raw PHREEQC text placed before TRANSPORT. Number the blocks
+    extra_blocks : raw PHREEQC text placed at the top of the input. Number the blocks
         "1-<n_cells>" to apply them to every cell.
 
     Returns
@@ -148,6 +148,8 @@ def run_column(
 
     upward = velocity_m_s < 0
     text = []
+    if extra_blocks:  # first, so that species defined here can be used in solutions
+        text.append(extra_blocks.strip() + "\n")
     # PHREEQC advects from cell 1 to n ("forward") or n to 1 ("back"). The
     # inflow solution is 0 for forward flow and n+1 for backward flow.
     text.append(_block(0, top, units, density))
@@ -165,9 +167,6 @@ def run_column(
         text.append(f"EQUILIBRIUM_PHASES 1-{n_cells}\n")
         for name, (si, moles) in equilibrium_phases.items():
             text.append(f"    {name} {si:g} {moles:g}\n")
-    if extra_blocks:
-        text.append(extra_blocks.rstrip() + "\n")
-
     if totals is None:
         names = set()
         for sol in [top, *cells] + ([bottom_solution] if bottom_solution else []):

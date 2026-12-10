@@ -1,9 +1,8 @@
 """Seawater composition used in the examples.
 
-Major ions of the seawater analysis used in PHREEQC example 1 (Parkhurst and
-Appelo, 2013, after Nordstrom et al., 1979), entered from memory of the
-example input file. Check the numbers against the PHREEQC distribution
-(ex1) before using them for anything but a demonstration. Concentrations are
+Major ions of the seawater analysis of PHREEQC example 1 (Parkhurst and
+Appelo, 2013, Table 9, after Nordstrom et al., 1979). The trace constituents
+of that table (Fe, Mn, nitrate, ammonium, U) are left out. Concentrations are
 in ppm (mg/kg solution). Alkalinity is given as HCO3. Density is 1.023 kg/L.
 """
 SEAWATER_PPM = {

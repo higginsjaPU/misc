@@ -12,6 +12,7 @@ of that software and the results come from different databases.
 | Independent speciation check | EQ3/6 (WORM database) | AqEquil | tested |
 | Independent speciation check | Reaktoro 2 (SUPCRTBL) | reaktoro (conda) | written, **not run** |
 | Eh-pH and activity diagrams | CHNOSZ (OBIGT database) | pychnosz | tested |
+| Isotope ratios (tracer with fractionation) | PHREEQC kinetics | phreeqpy | tested |
 
 ## Install on your computer
 
@@ -72,18 +73,44 @@ Kinetics, ion exchange and surface complexation go in as PHREEQC text through
 | `02_sediment_sulfate_reduction.py` | Sediment column: diffusion, organic matter decay, sulfate reduction, calcite |
 | `03_soil_column.py` | Soil column: infiltration of CO2-charged water, calcite dissolution front |
 | `04_eh_ph_diagram.py` | Fe-S-H2O Eh-pH diagram with the model profile of example 2 on top |
+| `05_calcium_isotopes.py` | Pore water d44Ca in a column with recrystallizing calcite |
 
-Examples 2 and 3 are model runs with placeholder parameters. They are not
+Examples 2, 3 and 5 are model runs with placeholder parameters. They are not
 fitted to data and the output is not evidence for anything.
+
+## Isotopes
+
+`IsotopeTracer` carries one isotope ratio (for example d44Ca) for one element
+that exchanges with one mineral. The mineral reacts by kinetics (net
+dissolution or precipitation plus a recrystallization rate) with a
+fractionation factor. See `geochem1d/isotopes.py` for the equations and the
+approximations, and example 5 for use in a column. The recrystallization
+approach follows Fantle and DePaolo (2007).
+
+    iso = g.IsotopeTracer(element="Ca", mineral="Calcite", formula="CaCO3", alpha=0.9990)
+    water = iso.add_to_solution(water, delta=0.0)
+    res = g.run_column(water, water, ..., totals=iso.totals,
+                       extra_blocks=iso.blocks("1-20", m0=10.0, delta_solid=-1.0,
+                                               k=1e-9, recrystallization=3e-12),
+                       selected_output_extra=iso.selected_output_extra)
+    res["d44Ca"] = iso.delta(res)
 
 ## Checks that were done
 
+- PHREEQC example 1 (seawater; Parkhurst and Appelo, 2013, Tables 9 to 11) is
+  reproduced: ionic strength, total CO2, charge error, Ca and Mg activities
+  and six saturation indices match the printed output. This needs two
+  constants set to the values the printed output implies (see Known limits).
 - Diffusion of a conservative tracer matches the analytical solution
   (complementary error function) to better than 0.5% of the boundary value.
 - An advective front arrives at the depth set by the pore water velocity.
 - For seawater, calcite, aragonite and gypsum saturation indices agree
   between PHREEQC (two databases) and EQ3/6 to within 0.2 log units.
 - Unit conversion is self-consistent (mmol/kgw against mol/kgw).
+- Isotopes: closed-system precipitation follows the Rayleigh equation for the
+  fluid and the accumulated solid (to 0.002 per mil). Recrystallization at
+  chemical equilibrium reaches R(solid) = alpha R(fluid) and conserves the
+  tracer.
 
 ## Known limits
 
@@ -94,10 +121,12 @@ fitted to data and the output is not evidence for anything.
 - The Reaktoro backend has not been run. Reaktoro could not be installed in
   the environment where this was written. `tests/test_backends.py` holds a
   test that runs once Reaktoro is installed. Expect to fix small API errors.
-- The seawater regression test uses values computed with this package. I
-  could not reach the USGS site to compare them with the printed output of
-  PHREEQC example 1. The seawater composition itself was entered from memory
-  of that example and should be checked against the PHREEQC distribution.
+- **The installed phreeqc.dat differs from the 2013 manual in the sodium
+  carbonate complexes.** It holds log K = -0.25 (NaHCO3) and 1.27 (NaCO3-).
+  The printed output of example 1 implies 0.40 and 0.65. For seawater this
+  moves calcite SI from 0.68 (manual) to 0.75 (installed database), and log
+  pCO2 from -3.48 to -3.39. I do not know which set is better. This affects
+  every carbonate saturation index in Na-rich water.
 - PHREEQC TRANSPORT has no burial, compaction, bioturbation, bioirrigation or
   unsaturated flow. Velocity is uniform. Porosity varies by cell only in
   multicomponent mode. A deep sediment column with compaction needs a
@@ -108,11 +137,13 @@ fitted to data and the output is not evidence for anything.
   mode is much slower because H+ diffuses fast.
 - phreeqc.dat is an ion-association model. It is adequate to about seawater
   ionic strength. Use pitzer.dat for brines (major ions only, no Fe, Al, N, P).
-- No isotopes yet. PHREEQC can carry isotopes as separate solutes (iso.dat).
+- Isotopes: one mineral per tracer, no isotope-specific diffusion, and no
+  equilibrium fractionation among dissolved species.
 - EQ3/6 runs at water saturation pressure. Pressure corrections are in
   PHREEQC only (`pressure_atm` column).
 
 ## References
 
 See `bibliography/geochem1d_bibliography.xlsx` (DOIs checked against OpenAlex,
-with download links). No PDFs are on file yet.
+with download links). PDFs on file are in `bibliography/pdfs` (the PHREEQC
+manual and the EQ3/6 report so far).
