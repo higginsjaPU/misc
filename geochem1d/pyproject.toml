@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geochem1d"
+version = "0.1.0"
+description = "Free geochemical modeling tools for 1D soil and sediment profiles (PHREEQC, EQ3/6, Reaktoro, CHNOSZ)"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy", "pandas", "matplotlib", "scipy",
+    "phreeqpy>=0.6", "phreeqpython>=1.5", "pychnosz>=1.5", "AqEquil>=1.6",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+geochem1d = "geochem1d.cli:main"
+
+[tool.setuptools]
+packages = ["geochem1d"]

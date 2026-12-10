@@ -1,0 +1,5 @@
+# One row per sample. Delete columns you did not measure. Do not leave zeros for missing values (leave the cell empty).
+# All solute columns share one unit (set with --units, default mmol/kgw). Alk is in equivalents of the same unit.
+# Recognised solute columns: Ca Mg Na K Sr Ba Li Cl Br F B Si Al PO4 SO4 H2S DIC CH4 Alk NH4 NO3 NO2 Fe Fe3 Mn
+# Give Alk or DIC (not both) with pH. pe and pressure_atm are optional.
+depth_m,temp_C,pH,pe,pressure_atm,Na,K,Mg,Ca,Sr,Cl,SO4,Alk,H2S,NH4,Fe,Mn,Si

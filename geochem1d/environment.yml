@@ -1,0 +1,20 @@
+# conda env create -f environment.yml && conda activate geochem1d
+# Reaktoro is only distributed through conda-forge. Everything else is on PyPI.
+name: geochem1d
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - reaktoro
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - pytest
+  - pip
+  - pip:
+      - phreeqpy>=0.6
+      - phreeqpython>=1.5
+      - pychnosz>=1.5
+      - AqEquil>=1.6
+      - -e .
