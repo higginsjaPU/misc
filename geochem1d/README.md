@@ -90,12 +90,20 @@ PHREEQC reacts every cell at each time step.
   buried at w(z) = Fs / (1 - phi) and pore water moves at q / phi, so both
   slow down with depth as the sediment compacts.
 - Diffusion uses D0 / (1 - ln phi^2) (Boudreau, 1996).
+- `multicomponent=True` gives each dissolved species its own diffusion
+  coefficient (from the PHREEQC database, corrected for temperature). The
+  fluxes are coupled so that they carry no electrical current (Boudreau et
+  al., 2004; Appelo and Wersin, 2007). The default is one coefficient
+  (`d0_m2_s`) for all solutes.
 - Solids (kinetic reactants and equilibrium phases) are given in mol per kg
   dry solid, arrive at the interface at a set composition, and are buried.
 - Optional: bioturbation of solids, irrigation of solutes, imposed upward or
   downward pore water flow, a fixed composition at the base, a cell grid
   that is fine near the interface.
 - Isotope tracers work through `iso.definitions()` and `iso.reactants(...)`.
+  In multicomponent mode also pass `tracers=iso.tracers`. The tracer then
+  moves in proportion to the species of its parent element. Without this,
+  diffusion fractionates the tracer artificially (about 1 per mil in a test).
 
     res = g.run_diagenesis(
         porewater, bottom_water, thickness_m=g.make_grid(5.0, 30, 1.06),
@@ -144,6 +152,15 @@ approach follows Fantle and DePaolo (2007).
   per kg solid at all depths and (1 - phi) w is constant. (3) Organic matter
   decay with sulfate reduction matches Berner's analytical solution: sulfate
   to within 1% of the total drawdown, organic carbon to within 3%.
+- Multicomponent diffusion, five checks. (1) NaCl diffusing into dilute NaCl
+  moves at the harmonic-mean coefficient 2 D(Na) D(Cl) / (D(Na) + D(Cl)), to
+  0.1% of the concentration step, and no charge builds up. (2) With the
+  electrical coupling switched off Na+ and Cl- each follow their own
+  coefficient. (3) A trace ion (Li+) in a uniform salt background follows
+  its own coefficient. (4) A Ca gradient with uniform isotope ratio leaves
+  delta unchanged to 0.001 per mil. (5) Organic matter decay in seawater
+  with 50-year half steps and 3 cm cells keeps the charge of every cell and
+  the chloride content unchanged.
 - Isotopes: closed-system precipitation follows the Rayleigh equation for the
   fluid and the accumulated solid (to 0.002 per mil). Recrystallization at
   chemical equilibrium reaches R(solid) = alpha R(fluid) and conserves the
@@ -164,15 +181,22 @@ approach follows Fantle and DePaolo (2007).
   every carbonate saturation index in Na-rich water.
 - `run_column` (PHREEQC TRANSPORT) has no burial, compaction, bioturbation or
   irrigation. Use `run_diagenesis` for those. Neither handles unsaturated flow.
-- `run_diagenesis` uses one diffusion coefficient for all solutes, keeps
-  porosity fixed in time, and is first order in space. The organic carbon
+- `run_diagenesis` keeps porosity fixed in time and is first order in space. The organic carbon
   check above shows the size of the grid error (3% with 2.5 cm cells). It is
   slow with kinetics: about 25 ms per cell per step. Bioturbation and
   irrigation have only a smoke test, not an analytical check.
+- Multicomponent diffusion in `run_diagenesis`: gradients are of
+  concentration, not activity. Species are moved as separate entities during
+  each transport half step and re-equilibrate only in the reaction step
+  (the same sequential approach as PHREEQC). This splitting error shrinks
+  with the time step, so repeat a run with twice the steps to check it.
+  The coefficients are those in the PHREEQC database. A species without one
+  gets `d0_m2_s`. There is no analytical check yet for a case with reaction.
 - PHREEQC assumes redox equilibrium among dissolved species in transport runs.
   Organic matter decay therefore reduces sulfate as soon as oxygen is gone.
-- Transport is explicit in time. Run time grows with D t / dx^2. Multicomponent
-  mode is much slower because H+ diffuses fast.
+- `run_column` transport is explicit in time. Run time grows with D t / dx^2.
+  Its multicomponent mode is much slower because H+ diffuses fast.
+  (`run_diagenesis` is implicit and has no such limit.)
 - phreeqc.dat is an ion-association model. It is adequate to about seawater
   ionic strength. Use pitzer.dat for brines (major ions only, no Fe, Al, N, P).
 - Isotopes: one mineral per tracer, no isotope-specific diffusion, and no

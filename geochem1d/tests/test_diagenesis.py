@@ -109,3 +109,101 @@ def test_bioturbation_and_irrigation_run_and_conserve():
     last = _last(res)
     assert last["Organic_C_molkg"].to_numpy() == pytest.approx(0.3, rel=1e-6)
     assert last["Br_molkgw"].to_numpy() == pytest.approx(1e-3, rel=0.02)
+
+
+# ---- multicomponent diffusion ------------------------------------------------
+def _erfc_profile(z, c_init, c_top, D, t_yr):
+    from math import erfc, sqrt
+    return c_init + (c_top - c_init) * np.array([erfc(x / (2 * sqrt(D * t_yr * SEC))) for x in z])
+
+
+def _dw(*names):
+    table = {s["name"]: s["dw25"] for s in
+             g.diagenesis._species_table("phreeqc.dat", "", ["Na", "Cl", "Li"], 1e-9)}
+    return [table[x] for x in names]
+
+
+def _salt_run(coupling):
+    ini = {"pH": 7, "temp_C": 25, "Na": 10, "Cl": 10}
+    top = {"pH": 7, "temp_C": 25, "Na": 100, "Cl": 100}
+    res = g.run_diagenesis(ini, top, thickness_m=g.make_grid(1.0, 80), total_time_yr=0.2,
+                           n_steps=200, sedimentation_rate_m_yr=0.0, porosity=0.6,
+                           use_tortuosity=False, multicomponent=True,
+                           electrostatic_coupling=coupling, totals=["Na", "Cl"],
+                           minerals=(), gases=(), n_outputs=1)
+    return _last(res)
+
+
+def test_coupled_salt_diffuses_at_the_harmonic_mean_coefficient():
+    """A single 1:1 salt diffusing into dilute salt. With electrical coupling
+    both ions move at D = 2 D+ D- / (D+ + D-) (the Nernst-Hartley result) and
+    no charge separates."""
+    d_na, d_cl = _dw("Na+", "Cl-")
+    last = _salt_run(True)
+    exact = _erfc_profile(last.depth_m.to_numpy(), 0.01, 0.1, 2 * d_na * d_cl / (d_na + d_cl), 0.2)
+    assert np.abs(last["Na_molkgw"].to_numpy() - exact).max() < 0.003 * 0.09
+    assert np.abs(last["Cl_molkgw"].to_numpy() - exact).max() < 0.003 * 0.09
+    assert np.abs(last["charge_eq"]).max() < 1e-6
+
+
+def test_uncoupled_ions_diffuse_at_their_own_coefficients():
+    """Without the coupling each ion follows its own coefficient and charge
+    separates. This is not physical. It shows what the coupling corrects."""
+    d_na, d_cl = _dw("Na+", "Cl-")
+    last = _salt_run(False)
+    z = last.depth_m.to_numpy()
+    assert np.abs(last["Na_molkgw"].to_numpy() - _erfc_profile(z, 0.01, 0.1, d_na, 0.2)).max() < 0.003 * 0.09
+    assert np.abs(last["Cl_molkgw"].to_numpy() - _erfc_profile(z, 0.01, 0.1, d_cl, 0.2)).max() < 0.003 * 0.09
+    assert np.abs(last["charge_eq"]).max() > 1e-3
+
+
+def test_trace_ion_diffuses_at_its_tracer_coefficient():
+    """A trace ion in a uniform salt background is not slowed or sped up by
+    the coupling: it moves at its own tracer coefficient."""
+    (d_li,) = _dw("Li+")
+    ini = {"pH": 7, "temp_C": 25, "Na": 100, "Cl": 100}
+    top = {"pH": 7, "temp_C": 25, "Na": 100, "Cl": 100.01, "Li": 0.01}
+    res = g.run_diagenesis(ini, top, thickness_m=g.make_grid(1.0, 80), total_time_yr=0.2,
+                           n_steps=200, sedimentation_rate_m_yr=0.0, porosity=0.6,
+                           use_tortuosity=False, multicomponent=True, totals=["Li"],
+                           minerals=(), gases=(), n_outputs=1)
+    last = _last(res)
+    exact = _erfc_profile(last.depth_m.to_numpy(), 0.0, 1e-5, d_li, 0.2)
+    assert np.abs(last["Li_molkgw"].to_numpy() - exact).max() < 0.005 * 1e-5
+
+
+def test_multicomponent_diffusion_does_not_fractionate_an_isotope_tracer():
+    """Ca diffuses down a gradient with the same delta at both ends. With the
+    tracer mapped to its parent element delta stays put (to 0.001 per mil)."""
+    iso = g.IsotopeTracer()
+    base = {"pH": 7.8, "temp_C": 10, "Na": 470, "Mg": 53, "K": 10, "Cl": 550, "S(6)": 28, "C(4)": 2}
+    ini = iso.add_to_solution(dict(base, Ca=10.0), delta=0.0)
+    top = iso.add_to_solution(dict(base, Ca=20.0, Cl=570), delta=0.0)
+    res = g.run_diagenesis(ini, top, thickness_m=g.make_grid(1.0, 40), total_time_yr=1.0,
+                           n_steps=100, sedimentation_rate_m_yr=0.0, porosity=0.7,
+                           multicomponent=True, tracers=iso.tracers,
+                           extra_blocks=iso.definitions(), totals=iso.totals,
+                           minerals=(), gases=(), n_outputs=1)
+    last = _last(res)
+    assert last["Ca_molkgw"].max() > 0.015            # Ca did diffuse in
+    assert np.abs(iso.delta(last)).max() < 1e-3
+
+
+def test_multicomponent_diffusion_with_reaction_keeps_charge_and_conservative_ions():
+    """Organic matter decay in seawater with long time steps and thin cells.
+    Reaction makes alkalinity, which sets up a diffusion potential. The charge
+    of each cell and the chloride content must stay put. (An earlier scheme
+    let cations and anions separate here.)"""
+    water = {"pH": 7.8, "temp_C": 4.0, "Na": 470.0, "Mg": 53.0, "Ca": 10.3, "K": 10.0,
+             "Cl": 550.0, "S(6)": 28.0, "C(4)": "2 Calcite 0"}
+    kin = {"Organic_C": {"formula": "CH2O 1", "parms": [2e-5 / SEC], "deposited": 0.2}}
+    res = g.run_diagenesis(water, water, thickness_m=g.make_grid(5.0, 30, 1.06),
+                           total_time_yr=300, n_steps=3, sedimentation_rate_m_yr=5e-4,
+                           porosity=g.porosity_exponential(0.8, 0.6, 1.0),
+                           multicomponent=True, kinetics=kin, extra_blocks=DECAY,
+                           totals=["Cl", "S(6)", "C(4)"], minerals=(), gases=(), n_outputs=1)
+    first, last = res[res.time_yr == 0], _last(res)
+    assert np.abs(last["charge_eq"].to_numpy() - first["charge_eq"].to_numpy()).max() < 1e-7
+    assert np.abs(last["Cl_molkgw"] / 0.55 - 1).max() < 2e-3
+    assert last["C(4)_molkgw"].iloc[-1] > 1.5 * first["C(4)_molkgw"].iloc[-1]   # reaction ran
+    assert res.attrs["max_transport_iterations"] <= 6

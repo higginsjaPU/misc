@@ -98,6 +98,11 @@ class IsotopeTracer:
         return (result[f"k_{self.solid_tracer}"] / result[f"k_{self.solid}"] - 1.0) * 1000.0
 
     @property
+    def tracers(self):
+        """{tracer: parent element}, for `run_diagenesis(tracers=...)`."""
+        return {self.tracer: self.element}
+
+    @property
     def totals(self):
         return [self.element, self.tracer]
 
